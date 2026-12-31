@@ -1,65 +1,62 @@
 # Home-Control 3D Engine
 
-An offline-first, Windows-first 3D environment reconstruction engine for the Home-Control ecosystem. It is designed to turn mobile room scans (photos, video, optional depth data) into inspectable 3D geometry and, later, a semantic home model that can anchor smart-home devices to physical locations.
+An offline-first, Windows-first reconstruction engine for Home-Control. It converts a photo or video into a colored 3D point cloud packaged as a glTF binary (.glb) that the dashboard can load locally.
 
-> **Status: foundation / early development.** The repository currently provides a portable geometry core, ASCII PLY export, CLI diagnostics, and tests. Depth Anything 3 inference, multi-view fusion, semantic understanding, and mobile capture are planned integrations, not shipped features.
+> **Status:** the portable C++ geometry foundation and first local photo/video reconstruction workflow are implemented. The runtime is an optional, pinned Depth Anything 3 C API build. The output is a point cloud, not a watertight textured mesh or semantic BIM model.
 
-## Goals
-- Reconstruct indoor spaces from multiple photos or video captured by a phone.
-- Keep capture data and inference local; no cloud upload is required by the architecture.
-- Use a replaceable C++ inference adapter around [depth-anything.cpp](https://github.com/localai-org/depth-anything.cpp).
-- Preserve camera calibration, confidence, coordinate frames, and provenance.
-- Produce open 3D artifacts (PLY / GLB) and a stable scan package for dashboard integration.
-- Keep Windows x64 first-class while preserving a portable C++ core.
+## What it does
 
-## Planned pipeline
-1. **Mobile capture:** RGB frames, timestamps, camera intrinsics/poses when available, optional ARCore Raw Depth + confidence.
-2. **Ingest:** validate a versioned scan package and metadata.
-3. **Inference:** estimate depth, confidence, and camera pose using a selected DA3 model/backend.
-4. **Reconstruction:** align views, reject low-confidence points, fuse geometry, and export point clouds / meshes.
-5. **Understanding:** detect rooms, surfaces, openings, furniture, and user-placed smart devices.
-6. **Home-Control integration:** exchange a versioned scene/device-coordinate contract with the dashboard.
+- **Photo:** infer depth and camera pose, back-project visible pixels, and export a colored GLB point cloud.
+- **Video:** sample frames with FFmpeg, run overlapping multi-view inference, align/fuse views, and export one GLB point cloud.
+- **Dashboard:** import the GLB into the Dashboard's 3D Spatial view; the file is read locally and is not uploaded.
+- **Privacy:** model files and home scans remain local. Never commit private photos, videos, model weights, generated scans, or personal location data.
 
-## Hardware strategy
-- **Intel CPU:** supported baseline; CPU inference is the fallback.
-- **AMD Radeon RX 580:** investigate upstream ggml Vulkan on the actual Windows driver. GPU acceleration stays optional until verified.
-- **Mobile CPU/GPU:** capture and lightweight preprocessing first; full reconstruction can be deferred to Windows.
-- **Android depth:** ARCore Depth / Raw Depth is optional, not universal. Check device support and retain an RGB-only fallback.
+## Hardware
 
-No exact performance or metric-accuracy claim is made until benchmarked on the target PC and phones.
+- Windows x64 / Intel CPU is the baseline; the upstream engine is built with its CPU backend by default.
+- AMD Radeon RX 580 Vulkan acceleration is not enabled by default and must be validated on the actual Windows driver before use.
+- No exact speed or measurement accuracy is claimed before a real scan on the target machine.
 
-## Repository layout
-- `engine/core` — portable geometry and scan-domain types.
-- `apps/cli` — local command-line entry point.
-- `tests` — dependency-free core tests.
-- `docs` — architecture, data format, decisions, and build instructions.
-- `.github/workflows` — Windows and Linux build/test verification.
+## Build the runtime (Windows)
 
-## Build (Windows)
-Requirements: Visual Studio 2022 with the C++ workload, CMake 3.24+, and Git.
+Requirements: Visual Studio 2022 C++ workload, CMake 3.24+, Git with submodule support, Python 3.10+, and FFmpeg for video input.
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DHC3D_ENABLE_DA3_RUNTIME=ON
+cmake --build build --config Release --parallel
+```
+
+This fetches depth-anything.cpp at a fixed commit and builds its shared C API library. CPU is the default; CUDA and Vulkan are deliberately disabled.
+
+## Prepare the model
+
+Follow the pinned upstream depth-anything.cpp README conversion steps for the official depth-anything/DA3-SMALL checkpoint and produce a GGUF file. Keep the model outside Git. Check the model card before redistribution; model weights have their own license.
+
+## Reconstruct
+
+Photo:
+
+```powershell
+python scripts/reconstruct.py --input .\room.jpg --model .\models\da3-small.gguf --engine .\path\to\depthanything.dll --output .\output\room.glb
+```
+
+Video (FFmpeg must be on PATH):
+
+```powershell
+python scripts/reconstruct.py --input .\room.mp4 --model .\models\da3-small.gguf --engine .\path\to\depthanything.dll --output .\output\room.glb --fps 0.5 --max-frames 80
+```
+
+See the full reconstruction guide at docs/integrations/RECONSTRUCTION.md and the dashboard scene contract at docs/integrations/SCENE-CONTRACT.md.
+
+## Build the portable core only
+
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
-.\build\apps\cli\Release\hc3d.exe doctor
-.\build\apps\cli\Release\hc3d.exe demo-ply .\build\demo.ply
+python -m unittest discover -s tests/python -v
 ```
-
-## Build (Linux)
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-./build/apps/cli/hc3d doctor
-```
-
-## Current milestone
-**Milestone 0 — repository foundation:** project structure, portable geometry primitives, ASCII PLY export, CLI diagnostics, tests, CI, and architecture/data-contract documentation.
-
-Next: scan-package ingestion, then a Windows adapter for the upstream DA3 C API and multi-view reconstruction. See [the roadmap](docs/ROADMAP.md).
-
-## Privacy
-Do not commit real home photos, videos, depth maps, scans, model weights, API tokens, or personal location data. Scan data and downloaded model files are local runtime assets and ignored by Git.
 
 ## License
-Project source: MIT. Third-party models and dependencies retain their own licenses. Verify the license of each selected Depth Anything 3 checkpoint before distribution; model licensing is independent of the inference engine license.
+
+Engine source: MIT. Upstream inference code and model weights retain their respective licenses. Model licenses are independent from the engine's MIT license.

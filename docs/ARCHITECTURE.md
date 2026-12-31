@@ -11,37 +11,34 @@
 ## Component view
 ```mermaid
 flowchart LR
- Phone[Mobile Capture] --> Package[Versioned Scan Package]
- Package --> Ingest[Windows Ingest and Validation]
- Ingest --> Inference[Depth and Pose Adapter]
- Inference --> Fusion[Multi-view Geometry Fusion]
- Fusion --> Scene[PLY and GLB Scene]
- Scene --> Semantics[Room and Object Understanding]
- Semantics --> Anchors[Device-to-Scene Anchors]
- Anchors --> Dashboard[Home-Control Dashboard]
+ Phone[Mobile Capture] --> Package[Photo or Video]
+ Package --> Ingest[Local frame sampling]
+ Ingest --> Inference[Depth Anything 3 C API]
+ Inference --> Fusion[Multi-view point-cloud fusion]
+ Fusion --> Scene[GLB point cloud]
+ Scene --> Dashboard[Home-Control 3D Spatial Viewer]
 ```
 
 ## Runtime placement
-- **Mobile:** RGB frames, timestamps, optional calibration and ARCore Raw Depth/confidence. Check capability at runtime.
-- **Windows:** package validation, frame selection, DA3 inference, pose alignment, fusion, semantic processing, and exports.
-- **Dashboard:** consumes stable scene/device contracts; it does not own reconstruction inference.
+- **Mobile:** capture source photos/videos. The first iteration does not require a mobile capture app.
+- **Windows:** frame sampling, DA3 inference, pose alignment, point-cloud fusion, and GLB export.
+- **Dashboard:** imports and renders the GLB locally; it does not own reconstruction inference.
 
 ## Inference boundary
-Initial candidate: [depth-anything.cpp](https://github.com/localai-org/depth-anything.cpp), which publishes a C API and ggml CPU/Vulkan backend options. Pin and review an upstream revision before integration. Record model ID/license, upstream revision, ABI, backend, and preprocessing settings.
+Initial integration: depth-anything.cpp at pinned revision 14f7461d1f704761a038ac9f50dbde8fdb7275e2. It publishes a flat C API, CPU and optional GPU backends, multi-view point-cloud and streaming fusion APIs. Model identity and license remain separate from engine/dependency licensing.
 
-Do not assume the RX 580 Vulkan path works merely because the backend exists. Verify the installed Windows driver, Vulkan enumeration, VRAM behavior, and numerical parity on the actual card. CPU remains the fallback.
+CPU is the baseline. Vulkan is not enabled by default; verify the actual Windows driver, Vulkan enumeration, memory use, and numerical stability on the RX 580 before enabling it.
 
 ## Reconstruction stages
-1. Frame selection and blur/duplicate filtering.
-2. Per-frame depth, confidence, intrinsics, and pose inference.
-3. Multi-view consistency and pose alignment.
-4. Confidence-weighted filtering and fusion.
-5. Surface/mesh generation and hole handling.
-6. Semantic room/object extraction.
-7. Coordinate-frame calibration and user correction.
-8. Export and device mapping.
+1. Single photo or video frame sampling.
+2. Per-frame depth, confidence, intrinsics, and camera pose inference.
+3. Multi-view pose alignment and confidence filtering.
+4. Streaming point-cloud fusion for longer clips.
+5. Colored GLB point-cloud export.
+6. Local dashboard import and interactive inspection.
+7. Later: metric calibration, semantic extraction, and device anchors.
 
-A depth map is not a complete room model. Metric scale, calibration, pose consistency, and semantic labels must be validated independently.
+A point cloud is not a complete room model. Single-view output cannot infer occluded surfaces; video quality depends on coverage and visual overlap. Metric scale and semantic labels must be validated independently.
 
 ## Implemented boundary
-Milestone 0 supplies portable point-cloud types, validation, ASCII PLY export, CLI diagnostics, and tests. Neural inference and semantic understanding are not implemented yet.
+The portable core supplies point-cloud types, validation, ASCII PLY export, CLI diagnostics, and tests. The first reconstruction path optionally builds the pinned depth-anything.cpp shared C API, samples video frames with FFmpeg, uses DA3 single-image or multi-view streaming point-cloud APIs, and exports a GLB point cloud for the dashboard. Semantic understanding and metric calibration are not implemented.

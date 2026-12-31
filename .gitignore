@@ -17,3 +17,5 @@
 Thumbs.db
 *.user
 *.suo
+__pycache__/
+*.py[cod]

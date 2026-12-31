@@ -1,7 +1,26 @@
 cmake_minimum_required(VERSION 3.24)
-project(HomeControl3DEngine VERSION 0.1.0 DESCRIPTION "Offline-first 3D environment reconstruction engine" LANGUAGES CXX)
+project(HomeControl3DEngine VERSION 0.2.0 DESCRIPTION "Offline-first 3D environment reconstruction engine" LANGUAGES C CXX)
 include(CTest)
 option(HC3D_BUILD_TESTS "Build portable core tests" ON)
+option(HC3D_ENABLE_DA3_RUNTIME "Build the pinned Depth Anything 3 C API runtime" OFF)
+
+if(HC3D_ENABLE_DA3_RUNTIME)
+  include(FetchContent)
+  set(DA_SHARED ON CACHE BOOL "Build Depth Anything 3 as a shared library" FORCE)
+  set(DA_BUILD_CLI OFF CACHE BOOL "Build upstream CLI" FORCE)
+  set(DA_BUILD_TESTS OFF CACHE BOOL "Build upstream parity tests" FORCE)
+  set(DA_GGML_CUDA OFF CACHE BOOL "Keep CPU as the portable baseline" FORCE)
+  set(DA_GGML_METAL OFF CACHE BOOL "Disable Apple-only backend" FORCE)
+  set(DA_GGML_VULKAN OFF CACHE BOOL "Enable Vulkan only after target-machine validation" FORCE)
+  FetchContent_Declare(depth_anything_cpp
+    GIT_REPOSITORY https://github.com/localai-org/depth-anything.cpp.git
+    GIT_TAG 14f7461d1f704761a038ac9f50dbde8fdb7275e2
+    GIT_SUBMODULES_RECURSE TRUE)
+  FetchContent_MakeAvailable(depth_anything_cpp)
+  if(TARGET depthanything)
+    set_target_properties(depthanything PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+  endif()
+endif()
 
 add_library(hc3d_core engine/core/src/point_cloud.cpp engine/core/src/ply_writer.cpp)
 add_library(hc3d::core ALIAS hc3d_core)
