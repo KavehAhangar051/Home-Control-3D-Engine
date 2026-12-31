@@ -81,8 +81,8 @@ def _load_library(path: Path) -> ctypes.CDLL:
     library = ctypes.CDLL(str(resolved_path))
     library.da_capi_abi_version.restype = ctypes.c_int
     abi = library.da_capi_abi_version()
-    if abi < 8:
-        raise RuntimeError(f"depth-anything.cpp ABI {abi} is too old; ABI 8 or newer is required")
+    if abi < 10:
+        raise RuntimeError(f"depth-anything.cpp ABI {abi} is too old; ABI 10 or newer is required")
 
     library.da_capi_load.argtypes = [ctypes.c_char_p, ctypes.c_int]
     library.da_capi_load.restype = ctypes.c_void_p
@@ -100,6 +100,8 @@ def _load_library(path: Path) -> ctypes.CDLL:
         ctypes.POINTER(ctypes.POINTER(ctypes.c_ubyte)), ctypes.POINTER(ctypes.POINTER(ctypes.c_float)),
     ]
     library.da_capi_points_multi.restype = ctypes.c_int
+    library.da_capi_set_fuse_params.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_double]
+    library.da_capi_set_fuse_params.restype = None
     library.da_capi_points_stream.argtypes = [
         ctypes.c_void_p, ctypes.POINTER(ctypes.c_char_p), ctypes.c_int,
         ctypes.c_int, ctypes.c_int, ctypes.c_double, ctypes.c_float, ctypes.c_int,
@@ -133,6 +135,13 @@ def _sample_video(video: Path, ffmpeg: str, fps: float, max_frames: int, directo
     return frames
 
 
+def _select_point_indices(point_count: int, point_budget: int) -> range:
+    if point_budget <= 0:
+        return range(point_count)
+    stride = max(1, math.ceil(point_count / point_budget))
+    return range(0, point_count, stride)
+
+
 def _copy_cloud(library: ctypes.CDLL, context: int, frames: list[Path], args: argparse.Namespace) -> tuple[list[float], list[int]]:
     point_count = ctypes.c_int()
     xyz = ctypes.POINTER(ctypes.c_float)()
@@ -154,10 +163,11 @@ def _copy_cloud(library: ctypes.CDLL, context: int, frames: list[Path], args: ar
                     ctypes.byref(xyz), ctypes.byref(rgb), ctypes.byref(radii),
                 )
             else:
+                library.da_capi_set_fuse_params(context, args.voxel_fraction, 4.0)
                 status = library.da_capi_points_stream(
                     context, paths, len(frames), args.chunk_size, args.overlap,
                     args.confidence_percentile, ctypes.c_float(args.point_size), args.point_budget,
-                    1, 1, 1, 0, args.voxel_size, ctypes.byref(point_count), counts,
+                    1, 1, 1, 0, 0.0, ctypes.byref(point_count), counts,
                     ctypes.byref(xyz), ctypes.byref(rgb), ctypes.byref(radii),
                 )
         if status != 0:
@@ -166,7 +176,10 @@ def _copy_cloud(library: ctypes.CDLL, context: int, frames: list[Path], args: ar
         count = point_count.value
         if count <= 0 or not xyz or not rgb:
             raise RuntimeError("The model returned an empty point cloud")
-        return ([xyz[index] for index in range(count * 3)], [rgb[index] for index in range(count * 3)])
+        selected = _select_point_indices(count, args.point_budget)
+        positions = [xyz[index * 3 + axis] for index in selected for axis in range(3)]
+        colors = [rgb[index * 3 + axis] for index in selected for axis in range(3)]
+        return positions, colors
     finally:
         if xyz:
             library.da_capi_free_floats(xyz)
@@ -192,16 +205,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--overlap", type=int, default=3)
     parser.add_argument("--point-size", type=float, default=1.0)
     parser.add_argument("--point-budget", type=int, default=400_000)
-    parser.add_argument("--voxel-size", type=float, default=0.03)
+    parser.add_argument("--voxel-fraction", type=float, default=0.004, help="TSDF voxel edge as a fraction of scene bounds")
     args = parser.parse_args()
     if args.threads < 1 or args.fps <= 0 or args.max_frames < 1:
         parser.error("threads, fps, and max-frames must be positive")
     if not 0 <= args.confidence_percentile <= 100:
         parser.error("confidence-percentile must be between 0 and 100")
+    if args.point_size <= 0:
+        parser.error("point-size must be positive")
     if args.chunk_size < 2 or not 0 <= args.overlap < args.chunk_size:
         parser.error("overlap must be non-negative and smaller than chunk-size")
-    if args.point_budget < 0 or args.voxel_size < 0:
-        parser.error("point-budget and voxel-size cannot be negative")
+    if args.point_budget < 0:
+        parser.error("point-budget cannot be negative")
+    if not math.isfinite(args.voxel_fraction) or not 0 < args.voxel_fraction <= 0.05:
+        parser.error("voxel-fraction must be finite and in (0, 0.05]")
     return args
 
 

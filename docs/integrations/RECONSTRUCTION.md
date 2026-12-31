@@ -41,7 +41,7 @@ Video (FFmpeg must be on PATH):
 python scripts/reconstruct.py --input .\room.mp4 --model .\models\da3-small.gguf --engine .\path\to\depthanything.dll --output .\output\room.glb --fps 0.5 --max-frames 80
 ```
 
-The video path samples frames, then runs the upstream multi-view API for short clips or streaming fusion API for longer clips. The streaming path uses overlapping windows, loop closure, ICP seam refinement, and voxel fusion. Processing is local. The default cap is 80 frames and 400,000 output points to bound memory use.
+The video path samples frames, then runs the upstream multi-view API for short clips or streaming fusion API for longer clips. The streaming path uses overlapping windows, loop closure, ICP seam refinement, and scene-relative TSDF fusion (default voxel edge: 0.4% of the reconstructed bounds diagonal; truncation: four voxels). This avoids applying metre-sized voxels to a relative-scale DA3-SMALL reconstruction. Processing is local. The default cap is 80 frames and 400,000 output points to bound memory use.
 
 ## Limitations
 

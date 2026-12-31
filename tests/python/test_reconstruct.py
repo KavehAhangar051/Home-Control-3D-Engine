@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.reconstruct import build_point_cloud_glb
+from scripts.reconstruct import build_point_cloud_glb, _select_point_indices
 
 
 class GlbWriterTests(unittest.TestCase):
@@ -21,6 +21,10 @@ class GlbWriterTests(unittest.TestCase):
             self.assertEqual(chunk_type, b"JSON")
             self.assertEqual(document["extras"]["pointCount"], 2)
             self.assertEqual(document["meshes"][0]["primitives"][0]["mode"], 0)
+
+    def test_point_budget_uses_deterministic_stride(self):
+        self.assertEqual(list(_select_point_indices(10, 3)), [0, 4, 8])
+        self.assertEqual(list(_select_point_indices(10, 0)), list(range(10)))
 
     def test_rejects_mismatched_color_count(self):
         with tempfile.TemporaryDirectory() as directory:
