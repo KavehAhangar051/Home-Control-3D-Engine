@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.24)
+project(HomeControl3DEngine VERSION 0.1.0 DESCRIPTION "Offline-first 3D environment reconstruction engine" LANGUAGES CXX)
+include(CTest)
+option(HC3D_BUILD_TESTS "Build portable core tests" ON)
+
+add_library(hc3d_core engine/core/src/point_cloud.cpp engine/core/src/ply_writer.cpp)
+add_library(hc3d::core ALIAS hc3d_core)
+target_compile_features(hc3d_core PUBLIC cxx_std_17)
+target_include_directories(hc3d_core PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/engine/core/include>
+  $<INSTALL_INTERFACE:include>)
+if(MSVC)
+  target_compile_options(hc3d_core PRIVATE /W4 /permissive- /EHsc)
+else()
+  target_compile_options(hc3d_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion)
+endif()
+configure_file(apps/cli/version.hpp.in generated/hc3d/version.hpp @ONLY)
+add_subdirectory(apps/cli)
+if(BUILD_TESTING AND HC3D_BUILD_TESTS)
+  add_executable(hc3d_core_tests tests/core_tests.cpp)
+  target_link_libraries(hc3d_core_tests PRIVATE hc3d::core)
+  add_test(NAME hc3d_core_tests COMMAND hc3d_core_tests)
+endif()

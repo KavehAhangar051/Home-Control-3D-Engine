@@ -1,0 +1,11 @@
+#pragma once
+#define HC3D_VERSION "@PROJECT_VERSION@"
+#if defined(_WIN32)
+#define HC3D_PLATFORM "Windows"
+#elif defined(__APPLE__)
+#define HC3D_PLATFORM "Apple"
+#elif defined(__linux__)
+#define HC3D_PLATFORM "Linux"
+#else
+#define HC3D_PLATFORM "Unknown"
+#endif
