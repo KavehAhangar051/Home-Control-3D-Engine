@@ -22,6 +22,18 @@ int main(int argc, char** argv) {
  if (cmd == "doctor") {
   std::cout << "Home-Control 3D Engine " << HC3D_VERSION << '\n'
             << "Platform: " << HC3D_PLATFORM << '\n'
+            << "Geometry core: available\n";
+#ifdef HC3D_HAS_DA3_RUNTIME
+  std::cout << "Depth inference: pinned DA3 C API runtime built\n";
+#else
+  std::cout << "Depth inference: not built (configure -DHC3D_ENABLE_DA3_RUNTIME=ON)\n";
+#endif
+  std::cout << "GPU backend: not enabled by default (CPU baseline)\n"
+            << "Local-only architecture: enabled\n";
+  return EXIT_SUCCESS;
+ }
+  std::cout << "Home-Control 3D Engine " << HC3D_VERSION << '\n'
+            << "Platform: " << HC3D_PLATFORM << '\n'
             << "Geometry core: available\nDepth inference: not configured (planned adapter)\n"
             << "GPU backend: not configured (CPU-safe foundation)\nLocal-only architecture: enabled\n";
   return EXIT_SUCCESS;

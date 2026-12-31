@@ -207,11 +207,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--point-budget", type=int, default=400_000)
     parser.add_argument("--voxel-fraction", type=float, default=0.004, help="TSDF voxel edge as a fraction of scene bounds")
     args = parser.parse_args()
-    if args.threads < 1 or args.fps <= 0 or args.max_frames < 1:
+    if args.threads < 1 or not math.isfinite(args.fps) or args.fps <= 0 or args.max_frames < 1:
         parser.error("threads, fps, and max-frames must be positive")
     if not 0 <= args.confidence_percentile <= 100:
         parser.error("confidence-percentile must be between 0 and 100")
-    if args.point_size <= 0:
+    if not math.isfinite(args.point_size) or args.point_size <= 0:
         parser.error("point-size must be positive")
     if args.chunk_size < 2 or not 0 <= args.overlap < args.chunk_size:
         parser.error("overlap must be non-negative and smaller than chunk-size")
